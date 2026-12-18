@@ -99,12 +99,8 @@ class MainActivity : Activity() {
     }
 
     private fun deliverPendingShare() {
-        val file = pendingShare ?: return
-        if (!::web.isInitialized || web.url == null) return
-        pendingShare = null
-        val js = "window.rawbtReceiveSharedFile && window.rawbtReceiveSharedFile(" +
-            "${org.json.JSONObject.quote(file.name)},${org.json.JSONObject.quote(file.mime)},${org.json.JSONObject.quote(file.base64)});"
-        web.evaluateJavascript(js, null)
+        if (pendingShare == null || !::web.isInitialized || web.url == null) return
+        web.evaluateJavascript("window.rawbtNativeShareAvailable && window.rawbtNativeShareAvailable()", null)
     }
 
     private fun requestBluetoothPermissions() {
@@ -121,6 +117,15 @@ class MainActivity : Activity() {
         @JavascriptInterface fun startScan() { runOnUiThread { scanPrinters() } }
         @JavascriptInterface fun connect(address: String) { runOnUiThread { connectPrinter(address) } }
         @JavascriptInterface fun send(base64: String) { sendBytes(Base64.decode(base64, Base64.DEFAULT)) }
+        @JavascriptInterface fun consumeSharedFile(): String {
+            val file = pendingShare ?: return ""
+            pendingShare = null
+            return org.json.JSONObject()
+                .put("name", file.name)
+                .put("mime", file.mime)
+                .put("base64", file.base64)
+                .toString()
+        }
         @JavascriptInterface fun disconnect() { runOnUiThread { gatt?.disconnect(); gatt?.close(); gatt = null; writeChar = null } }
     }
 
