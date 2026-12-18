@@ -8,6 +8,9 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.print.PrintJob
+import android.print.PrintAttributes
+import android.print.PrinterCapabilitiesInfo
+import android.print.PrinterInfo
 import android.printservice.PrintService
 import android.printservice.PrinterDiscoverySession
 import android.util.Log
@@ -48,7 +51,20 @@ class RawbtPrintService : PrintService() {
     override fun onDisconnected() { super.onDisconnected() }
 
     private inner class RawbtDiscoverySession : PrinterDiscoverySession() {
-        override fun onStartPrinterDiscovery(priorityList: MutableList<android.print.PrinterId>) { }
+        private val rawbtPrinterId = generatePrinterId("rawbt-thermal")
+        override fun onStartPrinterDiscovery(priorityList: MutableList<android.print.PrinterId>) {
+            val capabilities = PrinterCapabilitiesInfo.Builder(rawbtPrinterId)
+                .addMediaSize(PrintAttributes.MediaSize.UNKNOWN_PORTRAIT, true)
+                .addResolution(PrintAttributes.Resolution("thermal203", "Thermal 203 dpi", 203, 203), true)
+                .setColorModes(PrintAttributes.COLOR_MODE_MONOCHROME, PrintAttributes.COLOR_MODE_MONOCHROME)
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .build()
+            val printer = PrinterInfo.Builder(rawbtPrinterId, "RAWbt Thermal Printer", PrinterInfo.STATUS_IDLE)
+                .setDescription("Menggunakan printer BLE terakhir yang dihubungkan di aplikasi RAWbt")
+                .setCapabilities(capabilities)
+                .build()
+            addPrinters(listOf(printer))
+        }
         override fun onStopPrinterDiscovery() { }
         override fun onValidatePrinters(printerIds: MutableList<android.print.PrinterId>) { }
         override fun onStartPrinterStateTracking(printerId: android.print.PrinterId) { }
