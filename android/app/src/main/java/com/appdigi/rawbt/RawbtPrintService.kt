@@ -52,14 +52,16 @@ class RawbtPrintService : PrintService() {
                 .getString("printer_address", null)
                 ?: throw IllegalStateException("Buka RAWbt, hubungkan printer Bluetooth, lalu coba cetak lagi.")
 
-            pfd = printJob.document.data
+            val documentFd = printJob.document.data
                 ?: throw IllegalStateException("Data dokumen cetak tidak tersedia")
-            renderer = PdfRenderer(pfd)
+            pfd = documentFd
+            val pdfRenderer = PdfRenderer(documentFd)
+            renderer = pdfRenderer
 
-            if (renderer.pageCount < 1) throw IllegalStateException("Dokumen kosong")
+            if (pdfRenderer.pageCount < 1) throw IllegalStateException("Dokumen kosong")
 
-            for (pageIndex in 0 until renderer.pageCount) {
-                val page = renderer.openPage(pageIndex)
+            for (pageIndex in 0 until pdfRenderer.pageCount) {
+                val page = pdfRenderer.openPage(pageIndex)
                 var bitmap: Bitmap? = null
                 try {
                     val requestedWidthMils = printJob.info.attributes?.mediaSize?.widthMils ?: 3150
