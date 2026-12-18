@@ -10,7 +10,7 @@
     <application
         android:allowBackup="false"
         android:label="RAWbt by AppDIGI"
-        android:icon="@android:drawable/ic_menu_view"
+        android:icon="@drawable/rawbt_icon"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
         <activity
