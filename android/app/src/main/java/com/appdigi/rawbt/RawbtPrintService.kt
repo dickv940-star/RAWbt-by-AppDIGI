@@ -29,16 +29,20 @@ class RawbtPrintService : PrintService() {
                 val pfd: ParcelFileDescriptor = printJob.document.data ?: throw IllegalStateException("Data dokumen cetak tidak tersedia")
                 val renderer = PdfRenderer(pfd)
                 if (renderer.pageCount < 1) throw IllegalStateException("Dokumen kosong")
-                val page = renderer.openPage(0)
-                val width = 576
-                val height = (page.height.toFloat() * width / page.width).roundToInt().coerceAtLeast(1)
-                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                Canvas(bitmap).drawColor(Color.WHITE)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                page.close(); renderer.close(); pfd.close()
-                val bytes = bitmapToEscPos(bitmap)
-                bitmap.recycle()
-                sendToPrinter(address, bytes)
+                for (pageIndex in 0 until renderer.pageCount) {
+                    val page = renderer.openPage(pageIndex)
+                    val width = 576
+                    val height = (page.height.toFloat() * width / page.width).roundToInt().coerceAtLeast(1)
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    Canvas(bitmap).drawColor(Color.WHITE)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                    page.close()
+                    val bytes = bitmapToEscPos(bitmap)
+                    bitmap.recycle()
+                    sendToPrinter(address, bytes)
+                }
+                renderer.close()
+                pfd.close()
                 printJob.complete()
             } catch (e: Exception) {
                 Log.e("RAWbtPrintService", "Print failed", e)
