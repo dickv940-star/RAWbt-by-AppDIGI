@@ -31,7 +31,8 @@ class RawbtPrintService : PrintService() {
                 if (renderer.pageCount < 1) throw IllegalStateException("Dokumen kosong")
                 for (pageIndex in 0 until renderer.pageCount) {
                     val page = renderer.openPage(pageIndex)
-                    val width = 576
+                    val requestedWidthMils = printJob.info.attributes?.mediaSize?.widthMils ?: 3150
+                    val width = if (requestedWidthMils <= 2400) 384 else 576
                     val height = (page.height.toFloat() * width / page.width).roundToInt().coerceAtLeast(1)
                     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                     Canvas(bitmap).drawColor(Color.WHITE)
@@ -57,8 +58,11 @@ class RawbtPrintService : PrintService() {
     private inner class RawbtDiscoverySession : PrinterDiscoverySession() {
         private val rawbtPrinterId = generatePrinterId("rawbt-thermal")
         override fun onStartPrinterDiscovery(priorityList: MutableList<android.print.PrinterId>) {
+            val roll58 = PrintAttributes.MediaSize("rawbt-58mm", "Thermal 58 mm", 2283, 10000)
+            val roll80 = PrintAttributes.MediaSize("rawbt-80mm", "Thermal 80 mm", 3150, 10000)
             val capabilities = PrinterCapabilitiesInfo.Builder(rawbtPrinterId)
-                .addMediaSize(PrintAttributes.MediaSize.UNKNOWN_PORTRAIT, true)
+                .addMediaSize(roll58, true)
+                .addMediaSize(roll80, false)
                 .addResolution(PrintAttributes.Resolution("thermal203", "Thermal 203 dpi", 203, 203), true)
                 .setColorModes(PrintAttributes.COLOR_MODE_MONOCHROME, PrintAttributes.COLOR_MODE_MONOCHROME)
                 .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
