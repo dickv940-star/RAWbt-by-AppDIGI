@@ -604,6 +604,17 @@ if (window.pdfjsLib) {
   
 
 /* Native Android share receiver: PDF/image passed from marketplace apps */
+window.rawbtNativeShareAvailable = function() {
+    if (!window.AndroidBridge) return;
+    const payload = window.AndroidBridge.consumeSharedFile();
+    if (!payload) return;
+    try {
+        const file = JSON.parse(payload);
+        window.rawbtReceiveSharedFile(file.name, file.mime, file.base64);
+    } catch (error) {
+        alert("RAWbt gagal membaca file dari Android: " + error.message);
+    }
+};
 window.rawbtReceiveSharedFile = function(name, mime, base64) {
     try {
         const binary = atob(base64);
