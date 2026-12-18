@@ -2,7 +2,7 @@ name: Build RAWbt Android
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, rawbt/scalability-hardening]
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
