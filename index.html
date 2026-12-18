@@ -602,6 +602,26 @@ if (window.pdfjsLib) {
     "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 }
   
+
+/* Native Android share receiver: PDF/image passed from marketplace apps */
+window.rawbtReceiveSharedFile = function(name, mime, base64) {
+    try {
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const file = new File([bytes], name || "marketplace-receipt", {type: mime || "application/octet-stream"});
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        const input = document.getElementById("file");
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change", {bubbles:true}));
+        const status = document.getElementById("status");
+        if (status) status.textContent = "Resi diterima: " + file.name;
+    } catch (error) {
+        alert("RAWbt tidak dapat membaca file yang dibagikan: " + error.message);
+    }
+};
+
 const paper = document.getElementById("paper");
 const preview = document.getElementById("preview");
 const drop = document.getElementById("drop");
@@ -822,7 +842,7 @@ async function printNow(){
     console.log("printerService =", printerService);
     console.log("printerWrite =", printerWrite);
 
-    if(!printerWrite){
+    if(!window.AndroidBridge && !printerWrite){
 
         alert("Connect Bluetooth dulu");
 
