@@ -132,7 +132,7 @@ class MainActivity : Activity() {
             web.evaluateJavascript("window.rawbtNativeStatus && window.rawbtNativeStatus('Aktifkan Bluetooth Android terlebih dahulu')", null)
             return
         }
-        if (Build.VERSION.SDK_INT >= 31 && ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
             requestBluetoothPermissions(); return
         }
         devices.clear()
