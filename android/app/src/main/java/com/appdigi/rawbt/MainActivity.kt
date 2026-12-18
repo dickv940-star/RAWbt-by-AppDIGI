@@ -18,7 +18,6 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
-import androidx.core.app.ActivityCompat
 import java.util.UUID
 
 class MainActivity : Activity() {
@@ -111,10 +110,10 @@ class MainActivity : Activity() {
     private fun requestBluetoothPermissions() {
         if (Build.VERSION.SDK_INT >= 31) {
             val missing = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-                .filter { ActivityCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-            if (missing.isNotEmpty()) ActivityCompat.requestPermissions(this, missing.toTypedArray(), 81)
-        } else if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 81)
+                .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 81)
+        } else if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 81)
         }
     }
 
@@ -214,9 +213,9 @@ class MainActivity : Activity() {
                     offset = end
                     Thread.sleep(25)
                 }
-                runOnUiThread { web.evaluateJavascript("window.rawbtNativeStatus && window.rawbtNativeStatus('Data cetak terkirim')", null) }
+                runOnUiThread { web.evaluateJavascript("window.rawbtNativeSendComplete && window.rawbtNativeSendComplete(true); window.rawbtNativeStatus && window.rawbtNativeStatus('Data cetak terkirim')", null) }
             } catch (e: Exception) {
-                runOnUiThread { web.evaluateJavascript("window.rawbtNativeStatus && window.rawbtNativeStatus(${org.json.JSONObject.quote(e.message ?: "Print gagal")})", null) }
+                runOnUiThread { web.evaluateJavascript("window.rawbtNativeSendComplete && window.rawbtNativeSendComplete(false); window.rawbtNativeStatus && window.rawbtNativeStatus(${org.json.JSONObject.quote(e.message ?: "Print gagal")})", null) }
             }
         }.start()
     }
