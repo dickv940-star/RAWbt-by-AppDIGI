@@ -141,20 +141,23 @@ class MainActivity : Activity() {
         scanCallback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 val device = result.device
-                val name = device.name ?: result.scanRecord?.deviceName ?: "Thermal Printer"
                 devices[device.address] = device
-                val json = org.json.JSONArray()
-                devices.forEach { (address, d) ->
-                    json.put(org.json.JSONObject().put("name", d.name ?: "Thermal Printer").put("address", address))
-                }
-                runOnUiThread { web.evaluateJavascript("window.rawbtNativeDevices && window.rawbtNativeDevices($json)", null) }
             }
             override fun onScanFailed(errorCode: Int) {
                 runOnUiThread { web.evaluateJavascript("window.rawbtNativeStatus && window.rawbtNativeStatus('Bluetooth scan gagal: $errorCode')", null) }
             }
         }
         scanner?.startScan(scanCallback)
-        web.postDelayed({ try { scanner?.stopScan(scanCallback) } catch (_: Exception) {} }, 12000)
+        web.postDelayed({
+            try { scanner?.stopScan(scanCallback) } catch (_: Exception) {}
+            val json = org.json.JSONArray()
+            devices.forEach { (address, device) ->
+                json.put(org.json.JSONObject().put("name", device.name ?: "Thermal Printer").put("address", address))
+            }
+            runOnUiThread {
+                web.evaluateJavascript("window.rawbtNativeDevices && window.rawbtNativeDevices($json)", null)
+            }
+        }, 5000)
     }
 
     @SuppressLint("MissingPermission")
