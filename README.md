@@ -13,7 +13,8 @@ RAWbt is a browser-based thermal receipt/label editor and ESC/POS sender, with a
 The `android/` directory contains the native Android host.
 - Receives PDF and image files through Android Share / Open With intents.
 - Uses Android BLE APIs for compatible ESC/POS Bluetooth LE printers (the embedded WebView does not provide Web Bluetooth).
-- Registers a RAWbt Thermal Printer target with Android Print Service. Connect a supported printer once in RAWbt before selecting the RAWbt print target in the system print dialog.
+- Registers a RAWbt Thermal Printer target with Android Print Service. After installation, enable **RAWbt Thermal Print Service** in Android Settings → Connected devices (or Connection preferences) → Printing. Connect a supported printer once in RAWbt before selecting RAWbt in the system print dialog.
+- PDF and image files shared from marketplace apps are handed into the RAWbt editor as the selected file.
 - Minimum Android: 8.0 (API 26).
 - GitHub Actions builds a debug APK for direct testing and a release AAB artifact. The release AAB from this workflow is unsigned; Play Store upload requires signing with the developer's private upload key.
 
