@@ -14,46 +14,107 @@ import android.print.PrinterInfo
 import android.printservice.PrintService
 import android.printservice.PrinterDiscoverySession
 import android.util.Log
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 class RawbtPrintService : PrintService() {
+    // A single worker serializes jobs for the one remembered BLE printer.
+    // The small bounded queue prevents bursts from creating unlimited threads
+    // or consuming unbounded memory.
+    private val printExecutor = ThreadPoolExecutor(
+        1,
+        1,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue<Runnable>(2)
+    )
+
     override fun onCreatePrinterDiscoverySession(): PrinterDiscoverySession = RawbtDiscoverySession()
+
     override fun onPrintJobQueued(printJob: PrintJob) {
         printJob.start()
-        Thread {
-            try {
-                val address = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).getString("printer_address", null)
-                    ?: throw IllegalStateException("Buka RAWbt, hubungkan printer Bluetooth, lalu coba cetak lagi.")
-                val pfd: ParcelFileDescriptor = printJob.document.data ?: throw IllegalStateException("Data dokumen cetak tidak tersedia")
-                val renderer = PdfRenderer(pfd)
-                if (renderer.pageCount < 1) throw IllegalStateException("Dokumen kosong")
-                for (pageIndex in 0 until renderer.pageCount) {
-                    val page = renderer.openPage(pageIndex)
+        try {
+            printExecutor.execute { processPrintJob(printJob) }
+        } catch (_: RejectedExecutionException) {
+            printJob.fail("Antrean RAWbt penuh. Tunggu pekerjaan cetak sebelumnya selesai, lalu coba lagi.")
+        }
+    }
+
+    private fun processPrintJob(printJob: PrintJob) {
+        var pfd: ParcelFileDescriptor? = null
+        var renderer: PdfRenderer? = null
+        try {
+            val address = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
+                .getString("printer_address", null)
+                ?: throw IllegalStateException("Buka RAWbt, hubungkan printer Bluetooth, lalu coba cetak lagi.")
+
+            val documentFd = printJob.document.data
+                ?: throw IllegalStateException("Data dokumen cetak tidak tersedia")
+            pfd = documentFd
+            val pdfRenderer = PdfRenderer(documentFd)
+            renderer = pdfRenderer
+
+            if (pdfRenderer.pageCount < 1) throw IllegalStateException("Dokumen kosong")
+
+            for (pageIndex in 0 until pdfRenderer.pageCount) {
+                val page = pdfRenderer.openPage(pageIndex)
+                var bitmap: Bitmap? = null
+                try {
                     val requestedWidthMils = printJob.info.attributes?.mediaSize?.widthMils ?: 3150
                     val width = if (requestedWidthMils <= 2400) 384 else 576
-                    val height = (page.height.toFloat() * width / page.width).roundToInt().coerceAtLeast(1)
-                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    val height = (page.height.toFloat() * width / page.width)
+                        .roundToInt()
+                        .coerceAtLeast(1)
+
+                    // Guard against pathological page dimensions exhausting device memory.
+                    if (height > 12000) {
+                        throw IllegalStateException("Halaman terlalu panjang untuk dicetak sekaligus.")
+                    }
+
+                    bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                     Canvas(bitmap).drawColor(Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                    page.close()
                     val bytes = bitmapToEscPos(bitmap)
-                    bitmap.recycle()
                     sendToPrinter(address, bytes)
+                } finally {
+                    bitmap?.recycle()
+                    page.close()
                 }
-                renderer.close()
-                pfd.close()
-                printJob.complete()
-            } catch (e: Exception) {
-                Log.e("RAWbtPrintService", "Print failed", e)
-                printJob.fail(e.message ?: "RAWbt gagal mencetak dokumen")
             }
-        }.start()
+
+            printJob.complete()
+        } catch (e: Exception) {
+            Log.e("RAWbtPrintService", "Print failed", e)
+            try {
+                printJob.fail(e.message ?: "RAWbt gagal mencetak dokumen")
+            } catch (stateError: Exception) {
+                Log.w("RAWbtPrintService", "Unable to mark print job as failed", stateError)
+            }
+        } finally {
+            try { renderer?.close() } catch (e: Exception) {
+                Log.w("RAWbtPrintService", "PDF renderer cleanup failed", e)
+            }
+            try { pfd?.close() } catch (e: Exception) {
+                Log.w("RAWbtPrintService", "Document descriptor cleanup failed", e)
+            }
+        }
     }
-    override fun onRequestCancelPrintJob(printJob: PrintJob) { printJob.cancel() }
+
+    override fun onRequestCancelPrintJob(printJob: PrintJob) {
+        printJob.cancel()
+    }
+
     override fun onConnected() { super.onConnected() }
     override fun onDisconnected() { super.onDisconnected() }
+
+    override fun onDestroy() {
+        printExecutor.shutdown()
+        super.onDestroy()
+    }
 
     private inner class RawbtDiscoverySession : PrinterDiscoverySession() {
         private val rawbtPrinterId = generatePrinterId("rawbt-thermal")
@@ -123,19 +184,23 @@ class RawbtPrintService : PrintService() {
                 latch.countDown()
             }
         })
-        if (!latch.await(15, TimeUnit.SECONDS)) failure = "Timeout menghubungkan printer"
-        if (failure != null) { gatt.close(); throw IllegalStateException(failure) }
-        val c = characteristic ?: run { gatt.close(); throw IllegalStateException("Karakteristik printer tidak ditemukan") }
-        var offset = 0
-        while (offset < data.size) {
-            val end = minOf(offset + 180, data.size)
-            val chunk = data.copyOfRange(offset,end)
-            c.value = chunk
-            c.writeType = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-            if (!gatt.writeCharacteristic(c)) { gatt.close(); throw IllegalStateException("Pengiriman ke printer gagal") }
-            offset = end
-            Thread.sleep(35)
+        try {
+            if (!latch.await(15, TimeUnit.SECONDS)) failure = "Timeout menghubungkan printer"
+            if (failure != null) throw IllegalStateException(failure)
+            val c = characteristic ?: throw IllegalStateException("Karakteristik printer tidak ditemukan")
+            var offset = 0
+            while (offset < data.size) {
+                val end = minOf(offset + 180, data.size)
+                val chunk = data.copyOfRange(offset,end)
+                c.value = chunk
+                c.writeType = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                if (!gatt.writeCharacteristic(c)) throw IllegalStateException("Pengiriman ke printer gagal")
+                offset = end
+                Thread.sleep(35)
+            }
+        } finally {
+            try { gatt.disconnect() } catch (_: Exception) {}
+            try { gatt.close() } catch (_: Exception) {}
         }
-        gatt.disconnect(); gatt.close()
     }
 }
