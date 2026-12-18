@@ -20,6 +20,28 @@ const FALLBACK_SERVICE = 0xFFE0;
 
 async function connectPrinter(){
 
+    if (window.AndroidBridge) {
+        window.rawbtNativeStatus = (message) => {
+            const el = document.getElementById("status");
+            if (el) el.textContent = message;
+        };
+        window.rawbtNativeConnected = (name) => {
+            const el = document.getElementById("status");
+            if (el) el.textContent = "🟢 " + name;
+        };
+        window.rawbtNativeDevices = (items) => {
+            if (!items || !items.length) return;
+            const choices = items.map((d, i) => (i + 1) + ". " + d.name + " (" + d.address + ")").join("\\n");
+            const answer = prompt("Pilih printer Bluetooth LE:\\n" + choices + "\\n\\nMasukkan nomor printer:");
+            const index = Number(answer) - 1;
+            if (Number.isInteger(index) && items[index]) {
+                window.AndroidBridge.connect(items[index].address);
+            }
+        };
+        window.AndroidBridge.startScan();
+        return;
+    }
+
     const status =
     document.getElementById("status");
 
@@ -188,6 +210,16 @@ function onDisconnected(){
 // =======================================
 
 async function sendPrinter(data){
+
+    if (window.AndroidBridge) {
+        if (!(data instanceof Uint8Array)) return;
+        const binary = Array.from(data, byte => String.fromCharCode(byte)).join("");
+        const encoded = btoa(binary);
+        return new Promise(resolve => {
+            window.rawbtNativeSendComplete = resolve;
+            window.AndroidBridge.send(encoded);
+        });
+    }
 
     if(
         !printerDevice ||
