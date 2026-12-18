@@ -26,7 +26,7 @@ class RawbtPrintService : PrintService() {
             try {
                 val address = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).getString("printer_address", null)
                     ?: throw IllegalStateException("Buka RAWbt, hubungkan printer Bluetooth, lalu coba cetak lagi.")
-                val pfd: ParcelFileDescriptor = printJob.document.data
+                val pfd: ParcelFileDescriptor = printJob.document.data ?: throw IllegalStateException("Data dokumen cetak tidak tersedia")
                 val renderer = PdfRenderer(pfd)
                 if (renderer.pageCount < 1) throw IllegalStateException("Dokumen kosong")
                 val page = renderer.openPage(0)
