@@ -14,16 +14,14 @@ const APP_FILES = [
 
 async function cacheAppShell() {
   const cache = await caches.open(CACHE_NAME);
-  // Cache assets independently: one missing optional icon must not prevent
-  // the service worker from installing and taking control.
   await Promise.all(APP_FILES.map(async (asset) => {
     try {
       const response = await fetch(asset, { cache: "reload" });
       if (response && response.ok && response.type !== "opaque") {
         await cache.put(asset, response);
       }
-    } catch (error) {
-      // Keep installation resilient; online fetch or a later visit can retry.
+    } catch (_) {
+      // One missing asset must not block installation of the offline shell.
     }
   }));
 }
@@ -50,10 +48,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
-  // HTML navigation: prefer the newest app shell, but fall back offline.
   if (request.mode === "navigate") {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
@@ -63,7 +59,7 @@ self.addEventListener("fetch", (event) => {
           await cache.put("./index.html", response.clone());
         }
         return response;
-      } catch (error) {
+      } catch (_) {
         return (await cache.match(request)) ||
           (await cache.match("./index.html")) ||
           Response.error();
@@ -72,24 +68,25 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static same-origin assets: serve cached content immediately and refresh
-  // in the background. This avoids a network round-trip for every asset.
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(request);
-
-    const refresh = fetch(request).then(async (response) => {
-      if (response && response.ok && response.type !== "opaque") {
-        await cache.put(request, response.clone());
-      }
-      return response;
-    }).catch(() => null);
-
-    if (cached) {
-      event.waitUntil(refresh.then(() => undefined));
-      return cached;
+  const cachePromise = caches.open(CACHE_NAME);
+  const refreshPromise = cachePromise.then(async (cache) => {
+    const response = await fetch(request);
+    if (response && response.ok && response.type !== "opaque") {
+      await cache.put(request, response.clone());
     }
+    return response;
+  });
 
-    return (await refresh) || Response.error();
-  })());
+  // Extend the worker lifetime from the synchronous fetch-event handler.
+  event.waitUntil(refreshPromise.then(() => undefined).catch(() => undefined));
+
+  event.respondWith(cachePromise.then(async (cache) => {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    try {
+      return await refreshPromise;
+    } catch (_) {
+      return Response.error();
+    }
+  }));
 });
