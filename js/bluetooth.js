@@ -30,7 +30,11 @@ async function connectPrinter(){
             if (el) el.textContent = "🟢 " + name;
         };
         window.rawbtNativeDevices = (items) => {
-            if (!items || !items.length) return;
+            if (!items || !items.length) {
+                const el = document.getElementById("status");
+                if (el) el.textContent = "Tidak ditemukan printer Bluetooth LE.";
+                return;
+            }
             const choices = items.map((d, i) => (i + 1) + ". " + d.name + " (" + d.address + ")").join("\\n");
             const answer = prompt("Pilih printer Bluetooth LE:\\n" + choices + "\\n\\nMasukkan nomor printer:");
             const index = Number(answer) - 1;
