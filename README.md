@@ -1,21 +1,33 @@
 # RAWbt by AppDIGI
 
-RAWbt is a browser-based thermal receipt/label editor and ESC/POS sender.
+RAWbt is a browser-based thermal receipt/label editor and ESC/POS sender, with a native Android companion app.
 
-## Deploy
-This repository is connected to Cloudflare Pages project `rawbt-appdigi`.
+## Web deployment
+- Cloudflare Pages project: `rawbt-appdigi`
 - Build command: none (static site)
 - Output directory: repository root
 - Production branch: `main`
+- Web URL: https://rawbt-appdigi.pages.dev
+
+## Android app
+The `android/` directory contains the native Android host.
+- Receives PDF and image files through Android Share / Open With intents.
+- Uses Android BLE APIs for compatible ESC/POS Bluetooth LE printers (the embedded WebView does not provide Web Bluetooth).
+- Registers a RAWbt Thermal Printer target with Android Print Service. Connect a supported printer once in RAWbt before selecting the RAWbt print target in the system print dialog.
+- Minimum Android: 8.0 (API 26).
+- GitHub Actions builds a debug APK for direct testing and a release AAB artifact. The release AAB from this workflow is unsigned; Play Store upload requires signing with the developer's private upload key.
+
+## Build artifacts
+Open GitHub Actions → **Build RAWbt Android** → latest successful run → Artifacts → `rawbt-android-build`.
 
 ## Browser and printer requirements
-- The Bluetooth connection uses the Web Bluetooth API and therefore requires HTTPS and a compatible browser (typically Chrome/Edge on supported desktop or Android devices).
-- Printer compatibility depends on the device exposing a supported BLE GATT service/characteristic and accepting ESC/POS raster commands. Not every Bluetooth printer uses the same protocol.
-- iPhone/iPad Safari does not provide the Web Bluetooth API used by this app.
-- USB, classic Bluetooth SPP, Wi-Fi and vendor-specific printer protocols are not implemented by this app.
+- The web version uses Web Bluetooth and therefore requires HTTPS and a compatible browser (typically Chrome/Edge on supported desktop or Android devices).
+- The Android version uses native BLE APIs. Printer compatibility depends on a BLE GATT write characteristic and ESC/POS raster support. Not every Bluetooth printer uses the same protocol.
+- iPhone/iPad Safari does not provide the Web Bluetooth API used by the web app.
+- Bluetooth Classic/SPP, USB, Wi-Fi and vendor-specific protocols are not automatically supported.
 
 ## Offline notes
 The application shell and same-origin JavaScript are cached by the service worker. PDF rendering and canvas export currently load PDF.js and html2canvas from cdnjs, so those functions require a network connection unless those libraries are later bundled locally.
 
 ## Privacy and cost
-Image/PDF selection and canvas rendering are performed in the browser. The app does not require a paid printer API or a server-side printing service. Hosting uses the Cloudflare Pages free tier, subject to its current usage limits.
+File selection and image/PDF rendering are performed on the device/browser. No paid printer API or server-side printing service is required. Hosting/builds use free tiers and GitHub Actions free allowance, subject to current usage limits.
