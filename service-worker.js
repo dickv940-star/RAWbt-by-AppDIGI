@@ -1,63 +1,48 @@
-const CACHE_NAME = "rawbt-v3";
-
-const FILES = [
-    "./",
-    "./index.html",
-    "./manifest.json",
-    "./icon.png",
-    "./icon-192.png",
-    "./icon-512.png",
-    "./css/style.css",
-    "./js/bluetooth.js",
-    "./js/escpos.js",
-    "./js/thermal.js"
+const CACHE_NAME = "rawbt-v4";
+const APP_FILES = [
+  "./",
+  "./index.html",
+  "./manifest.json",
+  "./icon.png",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./splash-logo.png",
+  "./js/bluetooth.js",
+  "./js/escpos.js",
+  "./js/thermal.js"
 ];
 
-// INSTALL
 self.addEventListener("install", event => {
-    self.skipWaiting();
-
-    event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then(cache => cache.addAll(FILES))
-    );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(APP_FILES);
+    await self.skipWaiting();
+  })());
 });
 
-// ACTIVATE
 self.addEventListener("activate", event => {
-    event.waitUntil(
-        caches.keys().then(keys =>
-            Promise.all(
-                keys.map(key => {
-                    if (key !== CACHE_NAME) {
-                        return caches.delete(key);
-                    }
-                })
-            )
-        )
-    );
-
-    self.clients.claim();
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key.startsWith("rawbt-") && key !== CACHE_NAME).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
-// FETCH
 self.addEventListener("fetch", event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
-    event.respondWith(
-
-        fetch(event.request)
-            .then(response => {
-
-                const clone = response.clone();
-
-                caches.open(CACHE_NAME)
-                    .then(cache => cache.put(event.request, clone));
-
-                return response;
-
-            })
-            .catch(() => caches.match(event.request))
-
-    );
-
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    try {
+      const response = await fetch(request);
+      if (response && response.ok) await cache.put(request, response.clone());
+      return response;
+    } catch (error) {
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      throw error;
+    }
+  })());
 });
